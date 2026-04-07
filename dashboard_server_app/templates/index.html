@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>관성적 업무 개선 관리 대시보드 (서버형)</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Malgun Gothic', '맑은 고딕', Arial, sans-serif; font-size: 13px; color: #1a1a1a; background: #f0f2f5; }
+.top-bar { background: #1a3a5c; color: #fff; padding: 16px 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.top-bar h1 { font-size: 17px; font-weight: 700; }
+.top-sub { font-size: 11px; color: #90b8d8; margin-top: 3px; }
+.top-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+.status-line { font-size:11px; color:#dbeafe; }
+.sync-badges { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.sync-badge { font-size:10px; border:1px solid rgba(255,255,255,.25); border-radius:999px; padding:3px 8px; color:#fff; background:rgba(255,255,255,.08); }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 20px 24px; }
+.toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+.toolbar-note{margin-left:auto;font-size:11px;color:#64748b;}
+.tb-btn { font-size:12px; padding:8px 12px; border-radius:7px; border:1px solid #cbd5e1; background:#fff; color:#334155; cursor:pointer; font-family:inherit; transition:all .15s; }
+.tb-btn:hover { border-color:#1a5fa8; color:#1a5fa8; }
+.tb-btn.primary { background:#1a3a5c; color:#fff; border-color:#1a3a5c; }
+.sum-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+.mc { background: #fff; border: 1px solid #dde3ea; border-radius: 8px; padding: 14px 18px; }
+.mc-lbl { font-size: 11px; color: #6b7280; margin-bottom: 5px; }
+.mc-val { font-size: 26px; font-weight: 700; line-height: 1; }
+.mc-val.blue  { color: #1a5fa8; }
+.mc-val.green { color: #166534; }
+.mc-val.amber { color: #92400e; }
+.prog-bg { height: 5px; background: #e5e7eb; border-radius: 3px; margin-top: 7px; }
+.prog-fg { height: 5px; border-radius: 3px; background: #1a5fa8; transition: width .5s; }
+.mc-click { cursor: pointer; transition: box-shadow .15s, transform .1s; }
+.mc-click:hover { box-shadow: 0 4px 12px rgba(0,0,0,.12); transform: translateY(-1px); }
+.mc-click.mc-active { box-shadow: 0 0 0 2px #1a5fa8; }
+.mc-hint { font-size: 10px; color: #9ca3af; margin-top: 5px; }
+.section { background: #fff; border: 1px solid #dde3ea; border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+.sec-title { font-size: 14px; font-weight: 700; color: #1a3a5c; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 2px solid #e0e7f0; }
+.sec-sub { font-size: 11px; font-weight: 400; color: #9ca3af; margin-left: 8px; }
+.ov-wrap { overflow-x: auto; }
+.ov-tbl { border-collapse: collapse; width: 100%; min-width: 720px; table-layout: fixed; }
+.ov-tbl th, .ov-tbl td { width: calc((100% - 120px) / 9); }
+.ov-tbl th:first-child, .ov-tbl td:first-child { width: 120px; }
+.ov-tbl th { background: #1a3a5c; color: #fff; padding: 9px 12px; border: 1px solid #2a5282; text-align: center; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ov-tbl th.dept-th { cursor: pointer; transition: background .15s; }
+.ov-tbl th.dept-th:hover { background: #255a8a; }
+.ov-tbl th.active-th { background: #166534 !important; }
+.ov-tbl td { padding: 8px 12px; border: 1px solid #dde3ea; text-align: center; font-size: 12px; }
+.ov-tbl td.clickable { cursor: pointer; transition: background .12s; }
+.ov-tbl td.clickable:hover { background: #e0f2fe !important; }
+.ov-tbl td.ov-active { background: #bfdbfe !important; outline: 2px solid #1a5fa8; outline-offset: -2px; }
+.ov-tbl .rl { text-align: left; font-weight: 600; background: #f0f4f9; color: #1a3a5c; white-space: nowrap; }
+.ov-tbl .sum-td { background: #e8f5ee; font-weight: 700; border-left: 2px solid #a7d4b5; }
+.tv { color: #1a5fa8; font-weight: 700; }
+.dv { color: #166534; font-weight: 700; }
+.uv { color: #b91c1c; font-weight: 600; }
+.rv { font-weight: 700; }
+.rh { color: #166534; } .rm { color: #92400e; } .rl2 { color: #b91c1c; } .rz { color: #9ca3af; }
+.hint { font-size: 11px; color: #9ca3af; margin-top: 7px; }
+.fbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.fbar span { font-size: 11px; color: #6b7280; white-space: nowrap; }
+.sep { width: 1px; height: 20px; background: #e5e7eb; margin: 0 4px; }
+.fb { font-size: 11px; padding: 5px 11px; border-radius: 6px; border: 1px solid #d1d5db; background: #fff; color: #374151; cursor: pointer; font-family: inherit; transition: all .15s; }
+.fb:hover { border-color: #1a5fa8; color: #1a5fa8; }
+.fb.a-blue  { background: #1a3a5c; color: #fff; border-color: #1a3a5c; }
+.fb.a-green { background: #166534; color: #fff; border-color: #166534; }
+.fb.a-amber { background: #92400e; color: #fff; border-color: #92400e; }
+.dt-wrap { overflow-x: auto; }
+.dt-tbl { border-collapse: collapse; width: 100%; min-width: 1020px; }
+.dt-tbl th { background: #1a3a5c; color: #fff; padding: 9px 10px; border: 1px solid #2a5282; text-align: center; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.dt-tbl td { padding: 7px 10px; border: 1px solid #dde3ea; vertical-align: middle; font-size: 12px; }
+.dt-tbl tr.even td { background: #f9fafb; }
+.dt-tbl tr:hover td { background: #f0f4f9 !important; }
+.dt-tbl tr.done-row td { background: #f0faf4 !important; }
+.dt-tbl tr.done-row .op-cell { color: #9ca3af; }
+.dt-tbl tr.sub-row td { border-top: 1px dashed #e5e7eb; }
+.db { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.db-건축        { background: #dbeafe; color: #1e3a8a; }
+.db-토목플랜트  { background: #ede9fe; color: #4c1d95; }
+.db-기전        { background: #fce7f3; color: #831843; }
+.db-주택        { background: #fef9c3; color: #713f12; }
+.db-구매품질환경 { background: #d1fae5; color: #064e3b; }
+.db-DI          { background: #fee2e2; color: #7f1d1d; }
+.db-안전        { background: #ffedd5; color: #7c2d12; }
+.db-AS          { background: #e0f2fe; color: #0c4a6e; }
+.sd { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; background: #dcfce7; color: #14532d; white-space: nowrap; }
+.sp { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; background: #fef3c7; color: #78350f; white-space: nowrap; }
+.op-cell  { max-width: 280px; line-height: 1.5; }
+.rel-cell { max-width: 130px; font-size: 11px; color: #6b7280; line-height: 1.4; }
+.no-cell  { text-align: center; font-weight: 700; color: #1a3a5c; }
+.seq-cell { color: #6b7280; font-weight: 600; font-size: 11px; background: #f8f9fb; }
+.multi-note { margin-top: 4px; font-size: 10px; color: #9ca3af; }
+select { font-size: 11px; padding: 4px 7px; border: 1px solid #d1d5db; border-radius: 5px; background: #fff; color: #374151; cursor: pointer; font-family: inherit; }
+select:hover { border-color: #1a5fa8; }
+input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: #166534; }
+.file-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; padding: 4px 8px; border: 1px solid #d1d5db; border-radius: 5px; cursor: pointer; color: #374151; background: #fff; white-space: nowrap; transition: all .15s; }
+.file-lbl:hover { border-color: #1a5fa8; color: #1a5fa8; }
+.file-lbl input { display: none; }
+.fname { font-size: 10px; color: #166534; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.no-file { font-size: 10px; color: #d1d5db; }
+.no-rows { text-align: center; padding: 24px; color: #9ca3af; }
+.file-action-btn { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; padding: 3px 7px; border-radius: 4px; border: 1px solid; cursor: pointer; font-family: inherit; transition: all .15s; text-decoration:none; }
+.dl-btn { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.dl-btn:hover { background: #dbeafe; }
+.del-btn { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+.del-btn:hover { background: #ffe4e6; }
+.category-tag { font-size: 10px; border-radius: 4px; padding: 2px 6px; display: inline-block; line-height: 1.6; white-space: normal; word-break: keep-all; font-weight: 600; border: 1px solid transparent; }
+.cat-방어형    { background: #fef3c7; color: #78350f; border-color: #fde68a; }
+.cat-과거의존형 { background: #dbeafe; color: #1e3a8a; border-color: #bfdbfe; }
+.cat-형식중심형 { background: #fce7f3; color: #831843; border-color: #fbcfe8; }
+.cat-반응형    { background: #d1fae5; color: #064e3b; border-color: #a7f3d0; }
+.category-cell { font-size: 11px; color: #374151; line-height: 1.5; text-align: center; }
+.fb-건축        { background: #dbeafe !important; color: #1e3a8a !important; border-color: #93c5fd !important; }
+.fb-토목플랜트  { background: #ede9fe !important; color: #4c1d95 !important; border-color: #c4b5fd !important; }
+.fb-기전        { background: #fce7f3 !important; color: #831843 !important; border-color: #f9a8d4 !important; }
+.fb-주택        { background: #fef9c3 !important; color: #713f12 !important; border-color: #fde047 !important; }
+.fb-구매품질환경 { background: #d1fae5 !important; color: #064e3b !important; border-color: #6ee7b7 !important; }
+.fb-DI          { background: #fee2e2 !important; color: #7f1d1d !important; border-color: #fca5a5 !important; }
+.fb-안전        { background: #ffedd5 !important; color: #7c2d12 !important; border-color: #fdba74 !important; }
+.fb-AS          { background: #e0f2fe !important; color: #0c4a6e !important; border-color: #7dd3fc !important; }
+.pw-modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: center; justify-content: center; z-index: 2000; }
+.pw-modal-backdrop.show { display: flex; }
+.pw-modal { width: min(360px, calc(100vw - 32px)); background: #fff; border-radius: 14px; box-shadow: 0 20px 60px rgba(15,23,42,.25); padding: 20px; }
+.pw-modal h3 { font-size: 16px; color: #1a3a5c; margin-bottom: 8px; }
+.pw-modal p { font-size: 12px; color: #64748b; line-height: 1.5; margin-bottom: 14px; }
+.pw-modal input { width: 100%; font-size: 14px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; outline: none; }
+.pw-modal input:focus { border-color: #1a5fa8; box-shadow: 0 0 0 3px rgba(26,95,168,.12); }
+.pw-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.pw-modal-msg { min-height: 18px; margin-top: 10px; font-size: 12px; color: #b91c1c; }
+@media (max-width: 900px) { .sum-grid { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="top-bar">
+  <div>
+    <h1>관성적 업무 개선 관리 대시보드</h1>
+    <div class="top-sub">여러 명이 동시에 접속해 수정할 수 있는 서버형 버전</div>
+  </div>
+  <div class="top-right">
+    <div style="font-size:11px;color:#90b8d8;" id="today-lbl"></div>
+    <div class="status-line" id="save-status">서버 연결 확인 중...</div>
+    <div class="sync-badges">
+      <span class="sync-badge">자동 서버 저장</span>
+      <span class="sync-badge">10초마다 자동 동기화</span>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="toolbar">
+    <button class="tb-btn primary" onclick="fetchState(true)">서버 새로고침</button>
+    <button class="tb-btn" onclick="resetAll()">전체 초기화</button>
+    <div class="toolbar-note">수정할 때마다 관리자 비밀번호 입력</div>
+  </div>
+
+  <div class="sum-grid">
+    <div class="mc mc-click" onclick="clickCard('all')" id="mc-all"><div class="mc-lbl">전체 개선 항목 (부문NO 기준)</div><div class="mc-val blue" id="s-total">-</div><div class="mc-hint">▼ 전체 목록</div></div>
+    <div class="mc mc-click" onclick="clickCard('done')" id="mc-done"><div class="mc-lbl">반영 완료</div><div class="mc-val green" id="s-done">0</div><div class="mc-hint">▼ 완료 목록</div></div>
+    <div class="mc mc-click" onclick="clickCard('pending')" id="mc-pending"><div class="mc-lbl">미반영</div><div class="mc-val amber" id="s-undone">-</div><div class="mc-hint">▼ 미반영 목록</div></div>
+    <div class="mc">
+      <div class="mc-lbl">전체 반영률</div>
+      <div class="mc-val blue" id="s-rate">0%</div>
+      <div class="prog-bg"><div class="prog-fg" id="prog-fg" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">부문별 총괄표<span class="sec-sub">— 부문명 클릭 시 하단 상세 필터링 / 다시 클릭하면 전체 보기</span></div>
+    <div class="ov-wrap">
+      <table class="ov-tbl">
+        <thead>
+          <tr>
+            <th>구분</th>
+            <th class="dept-th" id="th-건축" onclick="clickDept('건축')">건축</th>
+            <th class="dept-th" id="th-토목플랜트" onclick="clickDept('토목플랜트')">토목플랜트</th>
+            <th class="dept-th" id="th-기전" onclick="clickDept('기전')">기전</th>
+            <th class="dept-th" id="th-주택" onclick="clickDept('주택')">주택</th>
+            <th class="dept-th" id="th-구매품질환경" onclick="clickDept('구매품질환경')">구매품질환경</th>
+            <th class="dept-th" id="th-DI" onclick="clickDept('DI')">DI</th>
+            <th class="dept-th" id="th-안전" onclick="clickDept('안전')">안전</th>
+            <th class="dept-th" id="th-AS" onclick="clickDept('AS')">AS</th>
+            <th style="background:#0f4d30;">합계</th>
+          </tr>
+        </thead>
+        <tbody id="ov-body"></tbody>
+      </table>
+    </div>
+    <div class="hint">* 서버형이라 체크/기한/첨부가 즉시 저장됩니다. 다른 사용자가 수정한 내용은 10초마다 자동 반영됩니다.</div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">개선 항목 상세 관리<span class="sec-sub" id="detail-sub"></span></div>
+    <div class="fbar">
+      <span>부문:</span>
+      <button class="fb a-blue" id="fb-all" onclick="fDept('all')">전체</button>
+      <button class="fb" id="fb-건축" onclick="fDept('건축')">건축</button>
+      <button class="fb" id="fb-토목플랜트" onclick="fDept('토목플랜트')">토목플랜트</button>
+      <button class="fb" id="fb-기전" onclick="fDept('기전')">기전</button>
+      <button class="fb" id="fb-주택" onclick="fDept('주택')">주택</button>
+      <button class="fb" id="fb-구매품질환경" onclick="fDept('구매품질환경')">구매품질환경</button>
+      <button class="fb" id="fb-DI" onclick="fDept('DI')">DI</button>
+      <button class="fb" id="fb-안전" onclick="fDept('안전')">안전</button>
+      <button class="fb" id="fb-AS" onclick="fDept('AS')">AS</button>
+      <div class="sep"></div>
+      <span>상태:</span>
+      <button class="fb a-green" id="fsb-all" onclick="fStatus('all')">전체</button>
+      <button class="fb" id="fsb-done" onclick="fStatus('done')">완료만</button>
+      <button class="fb" id="fsb-pending" onclick="fStatus('pending')">미완료만</button>
+      <div class="sep"></div>
+      <span>개선기한 조회:</span>
+      <button class="fb a-amber" id="fqb-all" onclick="fQuarter('all')">전체</button>
+      <button class="fb" id="fqb-1분기" onclick="fQuarter('1분기')">1분기</button>
+      <button class="fb" id="fqb-2분기" onclick="fQuarter('2분기')">2분기</button>
+      <button class="fb" id="fqb-3분기" onclick="fQuarter('3분기')">3분기</button>
+      <button class="fb" id="fqb-4분기" onclick="fQuarter('4분기')">4분기</button>
+      <button class="fb" id="fqb-하반기" onclick="fQuarter('하반기')">하반기</button>
+      <button class="fb" id="fqb-제외" onclick="fQuarter('제외')">제외</button>
+    </div>
+    <div class="dt-wrap">
+      <table class="dt-tbl">
+        <thead>
+          <tr>
+            <th style="width:34px;">NO</th>
+            <th style="width:42px;">부문<br>NO</th>
+            <th style="width:84px;">발의부문</th>
+            <th style="min-width:220px;">개선 의견</th>
+            <th style="width:120px;">관련부서</th>
+            <th style="width:76px;">개선기한</th>
+            <th style="width:72px;">완료여부</th>
+            <th style="width:130px;">증빙자료</th>
+            <th style="width:150px;">구분자</th>
+          </tr>
+        </thead>
+        <tbody id="dt-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="pw-modal-backdrop" id="pw-modal-backdrop" aria-hidden="true">
+  <div class="pw-modal" role="dialog" aria-modal="true" aria-labelledby="pw-modal-title">
+    <h3 id="pw-modal-title">관리자 확인</h3>
+    <p id="pw-modal-desc">관리자 비밀번호를 입력하세요.</p>
+    <input type="password" id="pw-modal-input" placeholder="비밀번호 입력" autocomplete="off">
+    <div class="pw-modal-msg" id="pw-modal-msg"></div>
+    <div class="pw-modal-actions">
+      <button class="tb-btn" type="button" id="pw-modal-cancel">취소</button>
+      <button class="tb-btn primary" type="button" id="pw-modal-confirm">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEPTS = ['건축','토목플랜트','기전','주택','구매품질환경','DI','안전','AS'];
+const QOPTS = ['1분기','2분기','3분기','4분기','하반기','제외'];
+let state = [];
+let curDept = 'all', curStatus = 'all', curQuarter = 'all';
+let activeCard = 'all';
+let activeOvCell = null;
+let syncing = false;
+
+document.getElementById('today-lbl').textContent = new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'});
+
+const pwModalBackdrop = document.getElementById('pw-modal-backdrop');
+const pwModalInput = document.getElementById('pw-modal-input');
+const pwModalMsg = document.getElementById('pw-modal-msg');
+const pwModalConfirm = document.getElementById('pw-modal-confirm');
+const pwModalCancel = document.getElementById('pw-modal-cancel');
+let pwResolver = null;
+
+function closePasswordModal(){
+  pwModalBackdrop.classList.remove('show');
+  pwModalBackdrop.setAttribute('aria-hidden', 'true');
+  pwModalInput.value = '';
+  pwModalMsg.textContent = '';
+}
+function openPasswordModal(){
+  pwModalBackdrop.classList.add('show');
+  pwModalBackdrop.setAttribute('aria-hidden', 'false');
+  setTimeout(() => pwModalInput.focus(), 0);
+}
+async function requestPassword(){
+  return await new Promise((resolve) => {
+    pwResolver = resolve;
+    openPasswordModal();
+  });
+}
+pwModalConfirm.addEventListener('click', () => {
+  const value = pwModalInput.value.trim();
+  if(!value){
+    pwModalMsg.textContent = '비밀번호를 입력해야 진행할 수 있습니다.';
+    pwModalInput.focus();
+    return;
+  }
+  const resolve = pwResolver;
+  closePasswordModal();
+  pwResolver = null;
+  if(resolve) resolve(value);
+});
+pwModalCancel.addEventListener('click', () => {
+  const resolve = pwResolver;
+  closePasswordModal();
+  pwResolver = null;
+  if(resolve) resolve(null);
+});
+pwModalBackdrop.addEventListener('click', (e) => {
+  if(e.target === pwModalBackdrop){
+    const resolve = pwResolver;
+    closePasswordModal();
+    pwResolver = null;
+    if(resolve) resolve(null);
+  }
+});
+pwModalInput.addEventListener('keydown', (e) => {
+  if(e.key === 'Enter') { e.preventDefault(); pwModalConfirm.click(); }
+  if(e.key === 'Escape') { e.preventDefault(); pwModalCancel.click(); }
+});
+function getAuthHeaders(password, extra={}){
+  const headers = {...extra};
+  if(password) headers['X-Password'] = password;
+  return headers;
+}
+
+function setSaveStatus(msg) { document.getElementById('save-status').textContent = msg; }
+async function fetchState(manual=false) {
+  try {
+    if (manual) setSaveStatus('서버에서 최신 데이터 불러오는 중...');
+    const res = await fetch('/api/state', {cache:'no-store'});
+    const data = await res.json();
+    state = data.rows || [];
+    renderAll();
+    setSaveStatus('서버와 동기화됨 · ' + new Date().toLocaleTimeString('ko-KR'));
+  } catch (e) {
+    console.error(e);
+    setSaveStatus('서버 연결 실패');
+  }
+}
+function calcStats() { const totalSeq = state.length; const done = state.filter(r=>r.done).length; const undone = totalSeq-done; const rate = totalSeq>0 ? Math.round(done/totalSeq*100) : 0; return {totalSeq, done, undone, rate}; }
+function calcDeptStats() { const m={}; DEPTS.forEach(d=>m[d]={total:0, done:0, nos:new Set()}); state.forEach(r=>{ if(m[r.dept]) { m[r.dept].total++; m[r.dept].nos.add(r.no); if(r.done) m[r.dept].done++; }}); DEPTS.forEach(d=>m[d].noCount=m[d].nos.size); return m; }
+function renderSummary() { const s=calcStats(); document.getElementById('s-total').textContent=s.totalSeq; document.getElementById('s-done').textContent=s.done; document.getElementById('s-undone').textContent=s.undone; const rv=document.getElementById('s-rate'); rv.textContent=s.rate+'%'; rv.className='mc-val '+(s.rate>=80?'green':s.rate>=40?'amber':'blue'); document.getElementById('prog-fg').style.width=s.rate+'%'; }
+function rcls(p,t){ if(!t)return 'rz'; if(p>=80)return 'rh'; if(p>=40)return 'rm'; if(p>=1)return 'rl2'; return 'rz'; }
+function renderOverview(){ const dm=calcDeptStats(); const s=calcStats(); const rowDefs=[{lbl:'개선 의견수',rowKey:'total',fn:d=>`<span class="tv">${dm[d].total}</span>`},{lbl:'반영 건수',rowKey:'done',fn:d=>`<span class="dv">${dm[d].done}</span>`},{lbl:'미반영 건수',rowKey:'pending',fn:d=>`<span class="uv">${dm[d].total-dm[d].done}</span>`},{lbl:'반영률',rowKey:'rate',fn:d=>{const p=dm[d].total>0?Math.round(dm[d].done/dm[d].total*100):0;return `<span class="rv ${rcls(p,dm[d].total)}">${dm[d].total?p+'%':'-'}</span>`;}}]; document.getElementById('ov-body').innerHTML=rowDefs.map(row=>{ const deptCells=DEPTS.map(d=>{ const clickable=row.rowKey!=='rate'?' clickable':''; const onclick=row.rowKey!=='rate'?` onclick="ovCellClick('${d}','${row.rowKey}')"`:''; return `<td class="${clickable}" id="ovc-${d}-${row.rowKey}"${onclick}>${row.fn(d)}</td>`; }).join(''); let sumHtml=''; if(row.rowKey==='total') sumHtml=`<span class="tv">${s.totalSeq}</span>`; if(row.rowKey==='done') sumHtml=`<span class="dv">${s.done}</span>`; if(row.rowKey==='pending') sumHtml=`<span class="uv">${s.undone}</span>`; if(row.rowKey==='rate') sumHtml=`<span class="rv ${rcls(s.rate,s.totalSeq)}">${s.rate}%</span>`; const sumClickable=row.rowKey!=='rate'?' clickable':''; const sumOnclick=row.rowKey!=='rate'?` onclick="ovCellClick('__sum__','${row.rowKey}')"`:''; return `<tr><td class="rl">${row.lbl}</td>${deptCells}<td class="sum-td${sumClickable}" id="ovc-sum-${row.rowKey}"${sumOnclick}>${sumHtml}</td></tr>`; }).join(''); syncOvCellUI(); }
+function catColorCls(cat){ if(!cat) return ''; if(cat.startsWith('방어형')) return 'cat-방어형'; if(cat.startsWith('과거 의존형')) return 'cat-과거의존형'; if(cat.startsWith('형식 중심형')) return 'cat-형식중심형'; if(cat.startsWith('반응형')) return 'cat-반응형'; return ''; }
+function renderDetail(){ let rows=state.slice(); if(curDept!=='all') rows=rows.filter(r=>r.dept===curDept); if(curStatus==='done') rows=rows.filter(r=>r.done); if(curStatus==='pending') rows=rows.filter(r=>!r.done); if(curQuarter!=='all') rows=rows.filter(r=>r.quarter===curQuarter); const statusLbl=curStatus==='done'?' · 완료':curStatus==='pending'?' · 미반영':''; const quarterLbl=curQuarter==='all'?'':' · '+curQuarter; document.getElementById('detail-sub').textContent=`— ${curDept==='all'?'전체':curDept+' 부문'}${statusLbl}${quarterLbl} (${rows.length}건)`; const tbody=document.getElementById('dt-body'); if(!rows.length){ tbody.innerHTML='<tr><td colspan="9" class="no-rows">조건에 맞는 항목이 없습니다.</td></tr>'; return; } const grpMap={}; rows.forEach(r=>{(grpMap[r.no]=grpMap[r.no]||[]).push(r)}); const filteredSeq=new Map(); rows.forEach((r,idx)=>filteredSeq.set(r.id, idx+1)); let html=''; let rowIdx=0; rows.forEach(r=>{ const grp=grpMap[r.no]; const isFirst=grp[0].id===r.id; const span=grp.length; const isMultiVisible=span>1; const evenCls=rowIdx%2===0?'':' even'; const doneCls=r.done?' done-row':''; const displaySeq=filteredSeq.get(r.id); const qSel=`<select onchange="changeQ('${r.id}',this.value)">${QOPTS.map(q=>`<option${r.quarter===q?' selected':''}>${q}</option>`).join('')}</select>`; const badge=r.done?'<span class="sd">완료</span>':'<span class="sp">미완료</span>'; const fileCell=r.done?(r.fileName?`<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;"><span class="fname" title="${escapeHtml(r.fileName)}">&#128206; ${escapeHtml(r.fileName)}</span><div style="display:flex;gap:4px;"><a class="file-action-btn dl-btn" href="${r.downloadUrl}" title="다운로드">다운로드</a><button class="file-action-btn del-btn" onclick="deleteFile('${r.id}')" title="삭제">삭제</button></div></div>`:`<label class="file-lbl">파일 첨부<input type="file" onchange="attachFile('${r.id}',this)"></label>`):'<span class="no-file">완료 후 첨부</span>'; const chkCell=`<div style="display:flex;flex-direction:column;align-items:center;gap:4px;"><input type="checkbox"${r.done?' checked':''} onchange="toggleDone('${r.id}',this.checked)">${badge}</div>`; const catCls=catColorCls(r.category); const catCell=r.category?`<span class="category-tag ${catCls}">${escapeHtml(r.category).replace('_','<br>')}</span>`:''; if(isFirst && isMultiVisible){ html+=`<tr id="tr-${r.id}" class="${evenCls}${doneCls}"><td class="no-cell" rowspan="${span}">${r.no}</td><td class="no-cell seq-cell">${displaySeq}</td><td><span class="db db-${r.dept}">${r.dept}</span></td><td class="op-cell" rowspan="${span}">${escapeHtml(r.opinion)}<div class="multi-note">* ${r.multiTotal}개 부문 공동 발의</div></td><td class="rel-cell" rowspan="${span}">${escapeHtml(r.related)}</td><td>${qSel}</td><td style="text-align:center;">${chkCell}</td><td>${fileCell}</td><td class="category-cell" rowspan="${span}">${catCell}</td></tr>`; } else if(!isFirst && isMultiVisible){ html+=`<tr id="tr-${r.id}" class="sub-row${evenCls}${doneCls}"><td class="no-cell seq-cell">${displaySeq}</td><td><span class="db db-${r.dept}">${r.dept}</span></td><td>${qSel}</td><td style="text-align:center;">${chkCell}</td><td>${fileCell}</td></tr>`; } else { html+=`<tr id="tr-${r.id}" class="${evenCls}${doneCls}"><td class="no-cell">${r.no}</td><td class="no-cell seq-cell">${displaySeq}</td><td><span class="db db-${r.dept}">${r.dept}</span></td><td class="op-cell">${escapeHtml(r.opinion)}</td><td class="rel-cell">${escapeHtml(r.related)}</td><td>${qSel}</td><td style="text-align:center;">${chkCell}</td><td>${fileCell}</td><td class="category-cell">${catCell}</td></tr>`; } rowIdx++; }); tbody.innerHTML=html; }
+function escapeHtml(v){ return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'); }
+function clickCard(mode){ activeOvCell=null; activeCard=mode; curDept='all'; curStatus=mode==='done'?'done':mode==='pending'?'pending':'all'; curQuarter='all'; renderAll(false); scrollToDetail(); }
+function ovCellClick(dept,rowKey){ activeOvCell={dept,rowKey}; activeCard=null; curDept=dept==='__sum__'?'all':dept; curStatus=rowKey==='done'?'done':rowKey==='pending'?'pending':'all'; curQuarter='all'; renderAll(false); scrollToDetail(); }
+function clickDept(dept){ activeOvCell=null; activeCard='all'; curDept=(curDept===dept)?'all':dept; curStatus='all'; curQuarter='all'; renderAll(false); scrollToDetail(); }
+function syncCardUI(){ ['all','done','pending'].forEach(k=>{ const el=document.getElementById('mc-'+k); if(el) el.classList.toggle('mc-active', activeCard===k); }); }
+function syncStatusUI(){ ['all','done','pending'].forEach(v=>{ const b=document.getElementById('fsb-'+v); if(b) b.className='fb'+(v===curStatus?(curStatus==='pending'?' a-amber':' a-green'):''); }); }
+function syncQuarterUI(){ ['all','1분기','2분기','3분기','4분기','하반기','제외'].forEach(v=>{ const b=document.getElementById('fqb-'+v); if(b) b.className='fb'+(v===curQuarter?' a-amber':''); }); }
+function syncOvCellUI(){ if(!activeOvCell) return; const {dept,rowKey}=activeOvCell; const cellId=dept==='__sum__'?`ovc-sum-${rowKey}`:`ovc-${dept}-${rowKey}`; const el=document.getElementById(cellId); if(el) el.classList.add('ov-active'); }
+function syncDeptUI(){ DEPTS.forEach(d=>{ const th=document.getElementById('th-'+d); if(th) th.classList.toggle('active-th', curDept===d); const fb=document.getElementById('fb-'+d); if(fb) fb.className=curDept===d?'fb fb-'+d:'fb'; }); document.getElementById('fb-all').className='fb'+(curDept==='all'?' a-blue':''); }
+function fDept(val){ activeOvCell=null; activeCard=val==='all'&&curStatus==='all'&&curQuarter==='all'?'all':null; curDept=val; renderAll(false); }
+function fStatus(val){ activeOvCell=null; activeCard=val==='all'&&curDept==='all'&&curQuarter==='all'?'all':null; curStatus=val; renderAll(false); }
+function fQuarter(val){ activeOvCell=null; activeCard=val==='all'&&curDept==='all'&&curStatus==='all'?'all':null; curQuarter=val; renderAll(false); }
+function renderAll(){ renderSummary(); syncCardUI(); syncDeptUI(); syncStatusUI(); syncQuarterUI(); renderOverview(); renderDetail(); }
+function scrollToDetail(){ document.querySelector('.section:last-child').scrollIntoView({behavior:'smooth', block:'start'}); }
+async function updateRow(payload){
+  const password = await requestPassword();
+  if(password === null) return;
+  syncing = true;
+  try {
+    setSaveStatus('서버 저장 중...');
+    const res = await fetch('/api/update_row', {
+      method: 'POST',
+      headers: getAuthHeaders(password, {'Content-Type':'application/json'}),
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if(!res.ok || !data.ok) throw new Error(data.message || '저장 실패');
+    await fetchState(false);
+    setSaveStatus('서버 저장 완료 · ' + new Date().toLocaleTimeString('ko-KR'));
+  } catch (e) {
+    alert(e.message || '저장 중 오류가 발생했습니다.');
+    setSaveStatus('저장 실패');
+  } finally {
+    syncing = false;
+  }
+}
+function changeQ(id,val){ updateRow({id, quarter:val}); }
+function toggleDone(id,checked){ updateRow({id, done:checked}); }
+async function attachFile(id,input){
+  if(!input.files || !input.files[0]) return;
+  const password = await requestPassword();
+  if(password === null) { input.value = ''; return; }
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  try {
+    setSaveStatus('증빙자료 업로드 중...');
+    const res = await fetch('/api/upload/' + encodeURIComponent(id), {
+      method: 'POST',
+      headers: getAuthHeaders(password),
+      body: fd
+    });
+    const data = await res.json();
+    if(!res.ok || !data.ok) throw new Error(data.message || '업로드 실패');
+    await fetchState(false);
+    setSaveStatus('증빙자료 업로드 완료 · ' + new Date().toLocaleTimeString('ko-KR'));
+  } catch (e) {
+    alert(e.message || '업로드 중 오류가 발생했습니다.');
+    setSaveStatus('업로드 실패');
+  } finally {
+    input.value = '';
+  }
+}
+async function deleteFile(id){
+  if(!confirm('첨부파일을 삭제하시겠습니까?')) return;
+  const password = await requestPassword();
+  if(password === null) return;
+  try {
+    setSaveStatus('첨부파일 삭제 중...');
+    const res = await fetch('/api/file/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      headers: getAuthHeaders(password)
+    });
+    const data = await res.json();
+    if(!res.ok || !data.ok) throw new Error(data.message || '삭제 실패');
+    await fetchState(false);
+    setSaveStatus('첨부파일 삭제 완료 · ' + new Date().toLocaleTimeString('ko-KR'));
+  } catch (e) {
+    alert(e.message || '삭제 중 오류가 발생했습니다.');
+    setSaveStatus('삭제 실패');
+  }
+}
+async function resetAll(){
+  if(!confirm('전체 데이터를 초기 상태로 되돌릴까요?')) return;
+  const password = await requestPassword();
+  if(password === null) return;
+  try {
+    setSaveStatus('초기화 중...');
+    const res = await fetch('/api/reset', {
+      method: 'POST',
+      headers: getAuthHeaders(password)
+    });
+    const data = await res.json();
+    if(!res.ok || !data.ok) throw new Error(data.message || '초기화 실패');
+    await fetchState(false);
+    setSaveStatus('초기화 완료');
+  } catch (e) {
+    alert(e.message || '초기화 중 오류가 발생했습니다.');
+    setSaveStatus('초기화 실패');
+  }
+}
+
+fetchState(true);
+setInterval(() => { if(!syncing) fetchState(false); }, 10000);
+</script>
+</body>
+</html>
